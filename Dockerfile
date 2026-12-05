@@ -3,8 +3,12 @@ FROM node:22-alpine AS builder
 
 WORKDIR /usr/src/app
 
-COPY package.json ./
-RUN yarn install
+# yarn.lock must come too: without it yarn resolves every range afresh at
+# build time, so a dependency published today can break a build that passed
+# yesterday. That is what took production down in November 2026 — a new
+# @firebase/database-compat wanted Node >= 24.12 on a Node 22 image.
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile
 
 COPY . .
 RUN npm run build
@@ -17,8 +21,8 @@ WORKDIR /usr/src/app
 # Run as non-root
 RUN addgroup -g 1001 -S appgroup && adduser -S appuser -G appgroup -u 1001
 
-COPY package.json ./
-RUN yarn install --production && yarn cache clean
+COPY package.json yarn.lock ./
+RUN yarn install --production --frozen-lockfile && yarn cache clean
 
 COPY --from=builder /usr/src/app/dist ./dist
 COPY sql ./sql
