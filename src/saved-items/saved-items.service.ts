@@ -118,6 +118,7 @@ export class SavedItemsService {
           isActive: product.isActive,
           providerId: product.provider?.id,
           providerName: product.provider?.brandName,
+          productType: product.productType,
         };
       }
     }).filter(Boolean);

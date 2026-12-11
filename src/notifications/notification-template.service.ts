@@ -656,6 +656,20 @@ export class NotificationTemplateService {
         defaultRoute: '/provider/sponsorships',
       },
       {
+        slug: 'boost_trial_live',
+        name: 'Free boost earned',
+        description:
+          'Owner listed enough priced items and earned the free first boost',
+        type: 'provider_status',
+        titleTemplate: 'Your free boost is live',
+        bodyTemplate:
+          '{{brandName}} is now featured to customers nearby for {{days}} days. See how it does.',
+        variables: ['brandName', 'days'],
+        category: 'transactional',
+        isActive: true,
+        defaultRoute: '/?tab=listings&subTab=boost',
+      },
+      {
         slug: 'lead_unlocked',
         name: 'Lead Unlocked',
         description: 'Sent when provider unlocks a lead',
