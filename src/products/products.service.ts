@@ -6,6 +6,7 @@ import { CreateProductDto, UpdateProductDto } from './dto/product.dto';
 import { StorageService } from '../storage/storage.service';
 import { ContentSanitizerService } from '../common/content-sanitizer';
 import { compressImage } from '../common/image-processor';
+import { BoostTrialService } from './boost-trial.service';
 
 @Injectable()
 export class ProductsService {
@@ -21,7 +22,22 @@ export class ProductsService {
     @InjectRepository(SponsoredListing) private sponsorRepo: Repository<SponsoredListing>,
     private readonly storageService: StorageService,
     private readonly contentSanitizer: ContentSanitizerService,
+    private readonly boostTrial: BoostTrialService,
   ) {}
+
+  /**
+   * A catalogue change can earn the free first boost. Never let that fail the
+   * save itself: the item is already stored, and the next save retries.
+   */
+  private async checkBoostTrial(providerId: string) {
+    try {
+      await this.boostTrial.maybeGrant(providerId);
+    } catch (err) {
+      this.logger.warn(
+        `Boost trial check failed for ${providerId}: ${(err as Error).message}`,
+      );
+    }
+  }
 
   /** Verify user owns the provider */
   private async assertOwnership(userId: string, providerId: string) {
@@ -86,12 +102,15 @@ export class ProductsService {
       isActive: true,
     });
 
+    let saved: Product;
     try {
-      return await this.productRepo.save(product);
+      saved = await this.productRepo.save(product);
     } catch (err) {
       this.logger.error(`Failed to save product: ${err.message}`, err.stack);
       throw new InternalServerErrorException(`Failed to create product: ${err.message}`);
     }
+    await this.checkBoostTrial(saved.providerId);
+    return saved;
   }
 
   async update(userId: string, productId: string, dto: UpdateProductDto) {
@@ -125,12 +144,15 @@ export class ProductsService {
     );
     Object.assign(product, cleanDto);
 
+    let saved: Product;
     try {
-      return await this.productRepo.save(product);
+      saved = await this.productRepo.save(product);
     } catch (err) {
       this.logger.error(`Failed to update product ${productId}: ${err.message}`, err.stack);
       throw new InternalServerErrorException(`Failed to update product: ${err.message}`);
     }
+    await this.checkBoostTrial(saved.providerId);
+    return saved;
   }
 
   async remove(userId: string, productId: string) {

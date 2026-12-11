@@ -1,3 +1,4 @@
+import { CATALOGUE_REWARD_NOTE } from '../common/boost-targeting';
 import {
   Injectable,
   Logger,
@@ -1670,9 +1671,12 @@ export class ProvidersService {
     // Admin bookkeeping (private notes, which admin placed or stopped it) is
     // never shown to the provider.
     const adminOnly = ['internalNote', 'createdByAdminId', 'stoppedBy', 'stoppedReason'];
-    return listings.map((listing) =>
-      Object.fromEntries(Object.entries(listing).filter(([key]) => !adminOnly.includes(key))),
-    );
+    return listings.map((listing) => ({
+      ...Object.fromEntries(Object.entries(listing).filter(([key]) => !adminOnly.includes(key))),
+      // The free boost earned with the catalogue: the app labels it and still
+      // lets the owner buy a plan while it runs.
+      isTrial: listing.internalNote === CATALOGUE_REWARD_NOTE,
+    }));
   }
 
   async updateSponsorship(userId: string, id: string, dto: UpdateSponsorshipDto) {

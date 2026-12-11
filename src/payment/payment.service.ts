@@ -28,6 +28,13 @@ import { SystemSetting } from '../entities/system-setting.entity';
 import { ProviderOffer } from '../entities/provider-offer.entity';
 import { DAY_MS, daysBetween, loadDealRules } from '../providers/deal-rules';
 import { NotificationDispatchService } from '../notifications/notification-dispatch.service';
+import {
+  CATALOGUE_REWARD_NOTE,
+  defaultBoostTargeting,
+} from '../common/boost-targeting';
+
+/** No boost runs longer than this, whatever the plan setting says. */
+const MAX_BOOST_DAYS = 120;
 import { AppleVerifyService } from './apple-verify.service';
 import {
   AdminPaymentListQueryDto,
@@ -135,8 +142,11 @@ export class PaymentService {
     const existing = await this.sponsoredListingRepo.find({
       where: { providerId: provider.id, type: dto.type, isActive: true },
     });
+    // A free trial earned with the catalogue doesn't block buying: an owner who
+    // likes what the trial does should be able to pay while it's still running.
     const stillRunning = existing.find(
       (l) =>
+        l.internalNote !== CATALOGUE_REWARD_NOTE &&
         new Date(l.endsAt) > now &&
         (l.billingMode === 'free' ||
           Number(l.spentAmount) < Number(l.budgetAmount)),
@@ -158,15 +168,11 @@ export class PaymentService {
     }
     const durationDays =
       (endsAt.getTime() - startsAt.getTime()) / (1000 * 60 * 60 * 24);
-    if (durationDays > 31) {
-      throw new BadRequestException(
-        'Sponsorship duration cannot exceed 31 days',
-      );
-    }
 
-    // ── Plan price validation (prevent amount bypass) ──
-    // Read min prices from plans setting, fallback to ₹499
+    // ── Plan price and length (prevent amount bypass) ──
+    // Read the plan for this placement type; fall back to ₹499 / 31 days.
     let minPrice = 499;
+    let maxDays = 31;
     const plansSetting = await this.settingsRepo.findOneBy({
       key: 'sponsorship_plans',
     });
@@ -175,9 +181,20 @@ export class PaymentService {
         const plans = JSON.parse(plansSetting.value);
         const matching = plans.find((p: any) => p.type === dto.type);
         if (matching?.price) minPrice = matching.price;
+        // A plan may run as long as it's sold for (Premium is 90 days). The
+        // day of slack covers the app's clock and a daylight-saving shift.
+        const planDays = Number(matching?.duration);
+        if (Number.isFinite(planDays) && planDays > 0) {
+          maxDays = Math.min(planDays + 1, MAX_BOOST_DAYS);
+        }
       } catch {
         /* use default */
       }
+    }
+    if (durationDays > maxDays) {
+      throw new BadRequestException(
+        `This boost can run for at most ${Math.floor(maxDays)} days`,
+      );
     }
     if (dto.budgetAmount < minPrice) {
       throw new BadRequestException(
@@ -209,6 +226,13 @@ export class PaymentService {
     const costPerClick = cpcSetting ? parseFloat(cpcSetting.value) : 5.0;
     const costPerImpression = cpiSetting ? parseFloat(cpiSetting.value) : 0.1;
 
+    // Owners don't pick an area, so show the boost near the business unless the
+    // request names cities. Fixed into the spec now, so the listing gets exactly
+    // what was sold even if the business moves before the payment lands.
+    const targeting = dto.targetCities?.length
+      ? { targetRadius: null, targetCities: dto.targetCities }
+      : await defaultBoostTargeting(provider, this.settingsRepo);
+
     // The listing itself is NOT created yet. An abandoned checkout must leave
     // nothing behind in sponsored_listings, so the full spec rides along in the
     // payment's metadata and the row is created in fulfillSponsorshipPayment
@@ -227,7 +251,8 @@ export class PaymentService {
           costPerClick,
           costPerImpression,
           targetCategoryIds: dto.targetCategoryIds ?? null,
-          targetCities: dto.targetCities ?? null,
+          targetCities: targeting.targetCities,
+          targetRadius: targeting.targetRadius,
           startsAt: startsAt.toISOString(),
           endsAt: endsAt.toISOString(),
         },
@@ -1494,6 +1519,9 @@ export class PaymentService {
         costPerImpression: spec.costPerImpression,
         targetCategoryIds: spec.targetCategoryIds ?? null,
         targetCities: spec.targetCities ?? null,
+        // Checkouts started before default targeting existed have none, and
+        // stay untargeted: that's what those owners were sold.
+        targetRadius: spec.targetRadius ?? null,
         startsAt: new Date(spec.startsAt),
         endsAt: new Date(spec.endsAt),
         isActive: true,

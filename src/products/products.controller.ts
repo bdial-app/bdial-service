@@ -27,6 +27,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { ProductsService } from './products.service';
 import { CatalogService } from './catalog.service';
+import { BoostTrialService } from './boost-trial.service';
 import { CreateProductDto, UpdateProductDto } from './dto/product.dto';
 import { CatalogBrowseDto, CatalogShelvesDto, SimilarProductsDto } from './dto/catalog.dto';
 import { Public } from '../common/decorators/public.decorator';
@@ -46,6 +47,7 @@ export class ProductsController {
   constructor(
     private readonly productsService: ProductsService,
     private readonly catalogService: CatalogService,
+    private readonly boostTrial: BoostTrialService,
   ) {}
 
   // Catalog routes are declared before `:id` so they never reach the UUID pipe.
@@ -83,6 +85,28 @@ export class ProductsController {
   })
   findMine(@Request() req: { user: { id: string } }) {
     return this.productsService.findMine(req.user.id);
+  }
+
+  @Get('mine/boost-trial')
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'))
+  @ApiOperation({
+    summary:
+      "The free first boost earned by listing priced items: whether it's on offer, progress towards it, and the trial once earned",
+  })
+  boostTrialStatus(@Request() req: { user: { id: string } }) {
+    return this.boostTrial.statusForUser(req.user.id);
+  }
+
+  @Post('mine/boost-trial/claim')
+  @ApiBearerAuth()
+  @UseGuards(AuthGuard('jwt'))
+  @ApiOperation({
+    summary:
+      'Start the free first boost for an owner who already qualifies (it also starts by itself on the catalogue save that qualifies)',
+  })
+  claimBoostTrial(@Request() req: { user: { id: string } }) {
+    return this.boostTrial.claimForUser(req.user.id);
   }
 
   @Get(':id/similar')
