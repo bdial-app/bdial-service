@@ -32,7 +32,7 @@ import { CreateProductDto, UpdateProductDto } from './dto/product.dto';
 import { CatalogBrowseDto, CatalogShelvesDto, SimilarProductsDto } from './dto/catalog.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { memoryStorage } from 'multer';
-import { UPLOAD_LIMITS } from '../common/image-processor';
+import { MAX_UPLOAD_BYTES, UPLOAD_LIMITS } from '../common/image-processor';
 
 /** Lets guests through; signed-in callers get `req.user` for personalisation. */
 class OptionalJwtGuard extends AuthGuard('jwt') {
@@ -126,7 +126,7 @@ export class ProductsController {
   @Post('upload-image')
   @ApiBearerAuth()
   @UseGuards(AuthGuard('jwt'))
-  @ApiOperation({ summary: 'Upload a product image (max 10 MB, auto-compressed to WebP)' })
+  @ApiOperation({ summary: 'Upload a product image (max 25 MB, auto-compressed to WebP)' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -142,7 +142,7 @@ export class ProductsController {
     @UploadedFile(
       new ParseFilePipe({
         validators: [
-          new MaxFileSizeValidator({ maxSize: 10 * 1024 * 1024 }), // 10 MB — we compress server-side
+          new MaxFileSizeValidator({ maxSize: MAX_UPLOAD_BYTES }), // the server shrinks it
           new FileTypeValidator({ fileType: /^image\/(jpeg|jpg|png|webp)$/ }),
         ],
       }),

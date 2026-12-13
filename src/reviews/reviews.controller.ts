@@ -31,7 +31,7 @@ import { UpdateReviewStatusDto } from './dto/review.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { UPLOAD_LIMITS } from '../common/image-processor';
+import { MAX_UPLOAD_BYTES, UPLOAD_LIMITS } from '../common/image-processor';
 
 @ApiTags('Reviews')
 @Controller('reviews')
@@ -127,7 +127,7 @@ export class ReviewsController {
     @UploadedFile(
       new ParseFilePipe({
         validators: [
-          new MaxFileSizeValidator({ maxSize: 10 * 1024 * 1024 }),
+          new MaxFileSizeValidator({ maxSize: MAX_UPLOAD_BYTES }), // the server shrinks it
           new FileTypeValidator({ fileType: /^image\/(jpeg|jpg|png|webp)$/ }),
         ],
       }),

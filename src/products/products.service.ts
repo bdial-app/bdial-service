@@ -302,8 +302,11 @@ export class ProductsService {
       if (field.value && typeof field.value === 'string') {
         const check = this.contentSanitizer.check(field.value);
         if (check.flagged) {
+          // Name the word, so the owner knows what to change instead of
+          // deleting words one by one until the save goes through.
+          const word = check.flaggedWords.find((w) => !w.startsWith('['));
           throw new BadRequestException(
-            `Your ${field.label} contains inappropriate language. Please revise and try again.`,
+            `Your ${field.label} contains inappropriate language${word ? ` ("${word}")` : ''}. Please change it and try again.`,
           );
         }
       }

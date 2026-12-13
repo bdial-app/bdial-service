@@ -25,7 +25,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { PhotosService } from './photos.service';
 import { memoryStorage } from 'multer';
-import { UPLOAD_LIMITS } from '../common/image-processor';
+import { MAX_UPLOAD_BYTES, UPLOAD_LIMITS } from '../common/image-processor';
 
 @ApiTags('Photos')
 @ApiBearerAuth()
@@ -54,7 +54,7 @@ export class PhotosController {
     @UploadedFiles(
       new ParseFilePipe({
         validators: [
-          new MaxFileSizeValidator({ maxSize: 10 * 1024 * 1024 }), // 10 MB — we compress server-side
+          new MaxFileSizeValidator({ maxSize: MAX_UPLOAD_BYTES }), // the server shrinks it
           new FileTypeValidator({ fileType: /^image\/(jpeg|jpg|png|webp)$/ }),
         ],
       }),
@@ -106,7 +106,7 @@ export class PhotosController {
     @UploadedFile(
       new ParseFilePipe({
         validators: [
-          new MaxFileSizeValidator({ maxSize: 10 * 1024 * 1024 }), // 10 MB — compressed server-side
+          new MaxFileSizeValidator({ maxSize: MAX_UPLOAD_BYTES }), // the server shrinks it
           new FileTypeValidator({ fileType: /^image\/(jpeg|jpg|png|webp)$/ }),
         ],
       }),
@@ -136,7 +136,7 @@ export class PhotosController {
     @UploadedFiles(
       new ParseFilePipe({
         validators: [
-          new MaxFileSizeValidator({ maxSize: 10 * 1024 * 1024 }), // 10 MB — compressed server-side
+          new MaxFileSizeValidator({ maxSize: MAX_UPLOAD_BYTES }), // the server shrinks it
           new FileTypeValidator({ fileType: /^image\/(jpeg|jpg|png|webp)$/ }),
         ],
       }),
