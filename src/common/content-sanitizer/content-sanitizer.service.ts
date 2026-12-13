@@ -21,6 +21,7 @@ export class ContentSanitizerService {
     // ── Layer 1: leo-profanity (English default + French + Russian) ──
     leoProfanity.loadDictionary('en');
     leoProfanity.add(SOUTH_ASIAN_PROFANITY);
+    leoProfanity.remove(TRADE_WORDS);
 
     // ── Layer 2: custom Set for fast O(1) lookup on exact tokens ──
     this.customWords = new Set(SOUTH_ASIAN_PROFANITY.map((w) => w.toLowerCase()));
@@ -113,6 +114,16 @@ export interface ContentCheckResult {
   flaggedWords: string[];
 }
 
+// ─── Ordinary trade words the English dictionary would block ───────────────
+// Shops list these every day: "bib cock" and "pillar cock" taps, butt hinges,
+// nude lipstick, feeding-bottle nipples, concrete vibrators, XXX sizes.
+// Keep this list in step with customer-app/utils/content-sanitizer.ts.
+
+export const TRADE_WORDS = [
+  'cock', 'cocks', 'butt', 'nude', 'panty', 'panties', 'sexy', 'hardcore',
+  'nipple', 'nipples', 'vibrator', 'escort', 'xx', 'xxx', 'twinkie', 'shrimping',
+];
+
 // ─── Multi-word phrases (checked via substring match) ───────────────────────
 
 const MULTI_WORD_PHRASES = [
@@ -124,26 +135,29 @@ const MULTI_WORD_PHRASES = [
 ];
 
 // ─── South Asian + Arabic words (added on top of bad-words & leo-profanity) ─
+// Only words that are abusive on their own. Words that are also everyday
+// trade, food or family words (item, maal, dalal, gavti, venna, popat, kutti…)
+// stay out: blocking them stopped owners listing ordinary products.
+// Keep this list identical to customer-app/utils/content-sanitizer.ts.
 
 const SOUTH_ASIAN_PROFANITY = [
   // Hindi / Hindustani
   'madarchod', 'maderchod', 'behenchod', 'bhenchod', 'bhosdike', 'bhosdiwale',
   'chutiya', 'chutiye', 'chutiyapa', 'chut', 'gaand', 'gand', 'gaandu', 'gandu',
   'lund', 'lauda', 'laude', 'lavde', 'lavda', 'loda', 'lode',
-  'randi', 'rand', 'randwa', 'randikhana', 'randibaz',
+  'randi', 'randwa', 'randikhana', 'randibaz',
   'harami', 'haramkhor', 'haraamzaada', 'haramzada', 'haramzade', 'haraamzaadi',
   'kutte', 'kutta', 'kutiya', 'kuttiya',
-  'saala', 'saali', 'sala', 'sali',
+  'saala', 'saali',
   'tatti', 'tatte', 'tattiyan',
   'jhant', 'jhantu', 'jhandu',
-  'bokachoda', 'gadha', 'gadhe', 'ullu',
+  'bokachoda',
   'kamina', 'kamine', 'kameena', 'kameene',
   'bhosda', 'bhosdi', 'bhosdiwala',
-  'dalla', 'dalal', 'dalali',
+  'dalla',
   'chodna', 'chod', 'chodh', 'chodu', 'chodhu',
-  'phuddi', 'phudi', 'lodu', 'takla',
-  'hijra', 'chakka', 'chhakka',
-  'maal', 'item',
+  'phuddi', 'phudi', 'lodu',
+  'chhakka',
   'suar', 'suwar', 'suwwar',
   'gandmasti', 'gandphad',
   'besharam', 'nalayak', 'namard',
@@ -151,7 +165,7 @@ const SOUTH_ASIAN_PROFANITY = [
   // Urdu
   'kanjar', 'kanjari', 'badtameez', 'badzaat',
   'gaashti', 'laanat', 'lanati',
-  'kutti', 'tharki', 'gandagi', 'ghatiya',
+  'tharki', 'gandagi', 'ghatiya',
   'badmash', 'luchar', 'luchcha',
   'kameeni', 'kameena',
   'halaaku', 'bewakoof', 'jaahil', 'jahil',
@@ -166,7 +180,7 @@ const SOUTH_ASIAN_PROFANITY = [
   'ibn el kalb', 'bint el kalb', 'ibn el hmar',
   'ayreh feek', 'kos omak', 'telhas teezi',
   'sharmoot', 'motakhalef', 'khanzeera', 'khanzeer',
-  'teezak', 'wahad', 'ibnharam',
+  'teezak', 'ibnharam',
 
   // Gujarati
   'ghelo', 'ghelchodi', 'gando', 'gandi',
@@ -179,33 +193,32 @@ const SOUTH_ASIAN_PROFANITY = [
 
   // Marathi
   'zavnya', 'zavnya', 'zhavnya', 'zhavalya', 'zavlya',
-  'chiknya', 'chikne', 'madharchod', 'aichya gavat',
+  'chiknya', 'madharchod', 'aichya gavat',
   'bhikarchot', 'bolkya', 'gandya', 'bhadvya', 'bhadvyaa',
   'raandecha', 'randecha', 'chhinaal', 'chinaal', 'chhinal',
-  'gavat', 'gavti', 'halkat', 'halkya',
-  'khandya', 'lundya', 'pucchya', 'popat',
-  'satak', 'satakli', 'shengdana',
-  'tatya', 'thobad', 'thobadya', 'bokya',
+  'halkat', 'halkya',
+  'khandya', 'lundya', 'pucchya',
+  'thobad', 'thobadya', 'bokya',
   'gandhya', 'gandul', 'gandu',
   'aaichya gaand', 'aaichya gavat',
   'maderchod', 'bhosadchya', 'bhosadya',
   'lavdya', 'goticha', 'jhavnya',
 
   // Bengali
-  'banchod', 'magi', 'magir', 'khankir chele', 'khankir',
-  'shala', 'shalir', 'boga', 'nongra',
-  'chodamari', 'gudemara', 'gudemarani',
-  'hatha', 'nangi', 'beshya', 'beshsha',
+  'banchod', 'magir', 'khankir chele', 'khankir',
+  'shalir', 'nongra',
+  'chodamari', 'gudemara', 'gudemaran', 'gudemarani',
+  'nangi', 'beshya', 'beshsha',
 
   // Tamil (Romanized)
   'thevdiya', 'thevdiya paiyan', 'otha', 'oombu',
-  'sunni', 'soothu', 'koothi', 'myiru',
-  'baadu', 'loosu', 'venna', 'kena',
+  'soothu', 'koothi', 'myiru',
+  'baadu', 'loosu',
   'punda', 'pundai', 'pundamavan',
 
   // Punjabi
-  'kutti', 'kuttiya', 'pencho', 'penchod',
-  'bhain', 'bhaind', 'tatta', 'tattiyan',
+  'kuttiya', 'pencho', 'penchod',
+  'bhaind', 'tatta', 'tattiyan',
   'lulli', 'phuddu', 'gandh',
 ];
 
