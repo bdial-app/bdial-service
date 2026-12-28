@@ -97,18 +97,15 @@ export const AUTOMATIONS: AutomationDef[] = [
     enquiry: true,
     consent: 'opted_in',
     template: {
-      name: 'tijarah_enquiry_alert',
+      // The version Meta approved (28 Nov 2026). The first one,
+      // tijarah_enquiry_alert, was approved with different blanks, and Meta
+      // won't let a deleted name be used again for 30 days.
+      name: 'tijarah_enquiry_alert_v2',
       category: 'utility',
-      body: 'Salaam {{1}}, {{2}} sent {{3}} an enquiry on Tijarah:\n"{{4}}"',
+      body: 'Salaam {{1}}, Potential customer sent {{2}} an enquiry on Tijarah! Reply Now',
       vars: [
         { key: 'ownerFirstName', label: 'Owner first name', sample: 'Huzefa' },
-        { key: 'customerName', label: 'Customer name', sample: 'Sakina' },
         { key: 'brandName', label: 'Business name', sample: 'Burhani Sweets' },
-        {
-          key: 'excerpt',
-          label: 'Enquiry text',
-          sample: 'Do you have kaju katli 1 kg boxes for Eid?',
-        },
       ],
       linkButton: 'View enquiry',
     },
