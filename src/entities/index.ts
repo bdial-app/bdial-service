@@ -84,3 +84,4 @@ export { ReviewIntent } from './review-intent.entity';
 export { LegalDocument } from './legal-document.entity';
 export { LegalDocumentVersion } from './legal-document-version.entity';
 export { LegalAcceptance } from './legal-acceptance.entity';
+export { PopupAd } from './popup-ad.entity';
