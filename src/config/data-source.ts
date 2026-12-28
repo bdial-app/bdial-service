@@ -66,6 +66,7 @@ import { WhatsAppTemplate } from '../entities/whatsapp-template.entity';
 import { WhatsAppSegment } from '../entities/whatsapp-segment.entity';
 import { WhatsAppCampaign } from '../entities/whatsapp-campaign.entity';
 import { WhatsAppMessage } from '../entities/whatsapp-message.entity';
+import { PopupAd } from '../entities/popup-ad.entity';
 import { truncate } from 'fs';
 
 export const ALL_ENTITIES = [
@@ -134,6 +135,7 @@ export const ALL_ENTITIES = [
   LegalDocument,
   LegalDocumentVersion,
   LegalAcceptance,
+  PopupAd,
 ];
 
 export function buildTypeOrmOptions(url?: string): DataSourceOptions {

@@ -55,6 +55,7 @@ import { ShareLinksModule } from './share-links/share-links.module';
 import { SlugsModule } from './slugs/slugs.module';
 import { BadgesModule } from './badges/badges.module';
 import { AppVersionModule } from './app-version/app-version.module';
+import { PopupAdsModule } from './popup-ads/popup-ads.module';
 import { AudienceModule } from './audience/audience.module';
 import { SystemSetting } from './entities';
 
@@ -123,6 +124,7 @@ import { SystemSetting } from './entities';
     SlugsModule,
     BadgesModule,
     AppVersionModule,
+    PopupAdsModule,
     AudienceModule,
     TypeOrmModule.forFeature([SystemSetting]),
   ],
