@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { readdirSync, readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import {
+  APIException,
   AppStoreServerAPIClient,
   Environment,
   SignedDataVerifier,
@@ -32,8 +33,8 @@ import {
 @Injectable()
 export class AppleVerifyService {
   private readonly logger = new Logger(AppleVerifyService.name);
-  private apiClient: AppStoreServerAPIClient | null = null;
-  private verifier: SignedDataVerifier | null = null;
+  private readonly apiClients = new Map<Environment, AppStoreServerAPIClient>();
+  private readonly verifiers = new Map<Environment, SignedDataVerifier>();
   private rootCerts: Buffer[] | null = null;
 
   constructor(private readonly config: ConfigService) {}
@@ -49,7 +50,9 @@ export class AppleVerifyService {
   }
 
   private getEnvironment(): Environment {
-    const env = (this.config.get<string>('APPLE_ENVIRONMENT') || 'Production').toLowerCase();
+    const env = (
+      this.config.get<string>('APPLE_ENVIRONMENT') || 'Production'
+    ).toLowerCase();
     return env === 'sandbox' ? Environment.SANDBOX : Environment.PRODUCTION;
   }
 
@@ -79,69 +82,125 @@ export class AppleVerifyService {
     return this.rootCerts;
   }
 
-  private getApiClient(): AppStoreServerAPIClient {
-    if (this.apiClient) return this.apiClient;
-    const signingKey = (this.config.get<string>('APP_STORE_CONNECT_PRIVATE_KEY') || '').replace(
-      /\\n/g,
-      '\n',
-    );
+  private getApiClient(env: Environment): AppStoreServerAPIClient {
+    const cached = this.apiClients.get(env);
+    if (cached) return cached;
+    const signingKey = (
+      this.config.get<string>('APP_STORE_CONNECT_PRIVATE_KEY') || ''
+    ).replace(/\\n/g, '\n');
     const keyId = this.config.get<string>('APP_STORE_CONNECT_KEY_ID');
     const issuerId = this.config.get<string>('APP_STORE_CONNECT_ISSUER_ID');
     const bundleId = this.config.get<string>('APPLE_BUNDLE_ID');
     if (!signingKey || !keyId || !issuerId || !bundleId) {
-      throw new BadRequestException('Apple App Store Connect credentials not configured');
+      throw new BadRequestException(
+        'Apple App Store Connect credentials not configured',
+      );
     }
-    this.apiClient = new AppStoreServerAPIClient(
+    const client = new AppStoreServerAPIClient(
       signingKey,
       keyId,
       issuerId,
       bundleId,
-      this.getEnvironment(),
+      env,
     );
-    return this.apiClient;
+    this.apiClients.set(env, client);
+    return client;
   }
 
-  private getVerifier(): SignedDataVerifier {
-    if (this.verifier) return this.verifier;
+  private getVerifier(env: Environment): SignedDataVerifier {
+    const cached = this.verifiers.get(env);
+    if (cached) return cached;
     const bundleId = this.config.get<string>('APPLE_BUNDLE_ID');
-    if (!bundleId) throw new BadRequestException('APPLE_BUNDLE_ID not configured');
+    if (!bundleId)
+      throw new BadRequestException('APPLE_BUNDLE_ID not configured');
     const appAppleId = this.config.get<string>('APPLE_APP_APPLE_ID');
-    this.verifier = new SignedDataVerifier(
+    const verifier = new SignedDataVerifier(
       this.loadRootCerts(),
       true, // enableOnlineChecks — revocation + expiry validation
-      this.getEnvironment(),
+      env,
       bundleId,
-      appAppleId ? Number(appAppleId) : undefined,
+      // Apple only requires the app id for Production payloads.
+      env === Environment.PRODUCTION && appAppleId
+        ? Number(appAppleId)
+        : undefined,
     );
-    return this.verifier;
+    this.verifiers.set(env, verifier);
+    return verifier;
+  }
+
+  /** Apple's own wording for an API failure, which the library leaves out of `message`. */
+  private describe(err: unknown): string {
+    if (err instanceof APIException) {
+      return `HTTP ${err.httpStatusCode}, apiError ${err.apiError ?? '-'}${err.errorMessage ? ` (${err.errorMessage})` : ''}`;
+    }
+    return err instanceof Error ? err.message : String(err);
+  }
+
+  private isNotFound(err: unknown): boolean {
+    return err instanceof APIException && err.httpStatusCode === 404;
   }
 
   /**
    * Fetch a transaction from Apple by id and return its verified, decoded payload.
    * Throws BadRequestException if the transaction can't be fetched or verified.
    */
-  async verifyTransaction(transactionId: string): Promise<JWSTransactionDecodedPayload> {
-    const client = this.getApiClient();
-    const verifier = this.getVerifier();
-
+  async verifyTransaction(
+    transactionId: string,
+  ): Promise<JWSTransactionDecodedPayload> {
+    // TestFlight and App Review buy through Apple's sandbox, even in a build
+    // that talks to the production server. Apple's guidance: ask Production
+    // first and, if it has never heard of the transaction, ask Sandbox.
+    const primary = this.getEnvironment();
+    let env = primary;
     let signedTransactionInfo: string | undefined;
     try {
-      const resp = await client.getTransactionInfo(transactionId);
+      const resp =
+        await this.getApiClient(env).getTransactionInfo(transactionId);
       signedTransactionInfo = resp?.signedTransactionInfo;
-    } catch (err: any) {
-      this.logger.error(`App Store getTransactionInfo failed: ${err?.message || err}`);
-      throw new BadRequestException('Could not verify transaction with Apple');
+    } catch (err: unknown) {
+      if (primary === Environment.PRODUCTION && this.isNotFound(err)) {
+        env = Environment.SANDBOX;
+        try {
+          const resp =
+            await this.getApiClient(env).getTransactionInfo(transactionId);
+          signedTransactionInfo = resp?.signedTransactionInfo;
+          this.logger.warn(
+            `Apple transaction ${transactionId} is a sandbox (TestFlight/App Review) purchase`,
+          );
+        } catch (sandboxErr: unknown) {
+          this.logger.error(
+            `App Store getTransactionInfo failed in Production and Sandbox: ${this.describe(sandboxErr)}`,
+          );
+          throw new BadRequestException(
+            'Could not verify transaction with Apple',
+          );
+        }
+      } else {
+        this.logger.error(
+          `App Store getTransactionInfo failed: ${this.describe(err)}`,
+        );
+        throw new BadRequestException(
+          'Could not verify transaction with Apple',
+        );
+      }
     }
     if (!signedTransactionInfo) {
-      throw new BadRequestException('Apple returned no transaction info for this id');
+      throw new BadRequestException(
+        'Apple returned no transaction info for this id',
+      );
     }
 
     try {
-      const decoded = await verifier.verifyAndDecodeTransaction(signedTransactionInfo);
-      return decoded;
-    } catch (err: any) {
-      this.logger.error(`Apple transaction verification failed: ${err?.message || err}`);
-      throw new BadRequestException('Apple transaction signature verification failed');
+      return await this.getVerifier(env).verifyAndDecodeTransaction(
+        signedTransactionInfo,
+      );
+    } catch (err: unknown) {
+      this.logger.error(
+        `Apple transaction verification failed: ${this.describe(err)}`,
+      );
+      throw new BadRequestException(
+        'Apple transaction signature verification failed',
+      );
     }
   }
 }
